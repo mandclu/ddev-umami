@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#ddev-generated
+
+## Description: Open the Umami UI in your default browser
+## Usage: umami
+## Example: ddev umami
+
+ddev launch ":${UMAMI_HTTPS_PORT:-3002}"

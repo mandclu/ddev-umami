@@ -1,0 +1,61 @@
+name: umami
+ddev_version_constraint: ">= v1.23.0"
+
+project_files:
+  - docker-compose.umami.yaml
+  - commands/host/umami
+
+global_files: []
+
+post_install_actions:
+  - |
+    #ddev-description: Initialize .ddev/.env.umami with a random APP_SECRET and ad-blocker-safe defaults if not already set
+    set -eu
+    cd "${DDEV_APPROOT:-$PWD}/.ddev"
+    env_file=".env.umami"
+
+    gen_secret() {
+      if command -v openssl >/dev/null 2>&1; then
+        openssl rand -hex 32
+      else
+        head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'
+      fi
+    }
+
+    touch "$env_file"
+    if ! grep -q '^APP_SECRET=.\+' "$env_file"; then
+      grep -v '^APP_SECRET=' "$env_file" > "${env_file}.tmp" || true
+      mv "${env_file}.tmp" "$env_file"
+      printf 'APP_SECRET=%s\n' "$(gen_secret)" >> "$env_file"
+    fi
+    if ! grep -q '^TRACKER_SCRIPT_NAME=.\+' "$env_file"; then
+      grep -v '^TRACKER_SCRIPT_NAME=' "$env_file" > "${env_file}.tmp" || true
+      mv "${env_file}.tmp" "$env_file"
+      printf 'TRACKER_SCRIPT_NAME=insights.js\n' >> "$env_file"
+    fi
+    if ! grep -q '^COLLECT_API_ENDPOINT=.\+' "$env_file"; then
+      grep -v '^COLLECT_API_ENDPOINT=' "$env_file" > "${env_file}.tmp" || true
+      mv "${env_file}.tmp" "$env_file"
+      printf 'COLLECT_API_ENDPOINT=/telemetry/send\n' >> "$env_file"
+    fi
+
+    echo ""
+    echo "ddev-umami installed."
+    echo "Configuration initialized in .ddev/.env.umami (keep this file out of version control if needed)."
+    echo "Run 'ddev restart' to start Umami and its PostgreSQL database."
+    echo "Then open the UI with 'ddev umami' (https://${DDEV_HOSTNAME:-<project>.ddev.site}:3002)."
+    echo ""
+
+removal_actions:
+  - |
+    #ddev-description: Remove generated .ddev/.env.umami file
+    env_file="${DDEV_APPROOT:-..}/.ddev/.env.umami"
+    if [ -f "$env_file" ]; then
+      rm -f "$env_file"
+      echo "Removed .ddev/.env.umami."
+    fi
+  - |
+    #ddev-description: Remind user to restart DDEV and optionally remove data volumes
+    echo "ddev-umami removed. Run 'ddev restart' to apply changes."
+    echo "Persistent Docker volume (umami-postgres) was preserved."
+    echo "To delete all Umami data, run: docker volume rm ddev-${DDEV_SITENAME:-<project>}_umami-postgres"

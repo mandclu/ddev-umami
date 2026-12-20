@@ -1,0 +1,61 @@
+#ddev-generated
+services:
+  umami-db:
+    container_name: ddev-${DDEV_SITENAME}-umami-db
+    image: ${UMAMI_POSTGRES_IMAGE:-postgres:16-alpine}
+    hostname: umami-db
+    restart: "no"
+    expose:
+      - "5432"
+    environment:
+      - POSTGRES_DB=${UMAMI_POSTGRES_DB:-umami}
+      - POSTGRES_USER=${UMAMI_POSTGRES_USER:-umami}
+      - POSTGRES_PASSWORD=${UMAMI_POSTGRES_PASSWORD:-umami_dev_password}
+    volumes:
+      - umami-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    labels:
+      com.ddev.site-name: ${DDEV_SITENAME}
+      com.ddev.approot: ${DDEV_APPROOT}
+
+  umami:
+    container_name: ddev-${DDEV_SITENAME}-umami
+    image: ${UMAMI_DOCKER_IMAGE:-ghcr.io/umami-software/umami:postgresql-latest}
+    hostname: umami
+    restart: "no"
+    depends_on:
+      umami-db:
+        condition: service_healthy
+    expose:
+      - "3000"
+    env_file:
+      - .env.umami
+    environment:
+      - VIRTUAL_HOST=$DDEV_HOSTNAME
+      - HTTPS_EXPOSE=${UMAMI_HTTPS_PORT:-3002}:3000
+      - HTTP_EXPOSE=${UMAMI_HTTP_PORT:-3003}:3000
+      - DATABASE_URL=postgresql://${UMAMI_POSTGRES_USER:-umami}:${UMAMI_POSTGRES_PASSWORD:-umami_dev_password}@umami-db:5432/${UMAMI_POSTGRES_DB:-umami}
+      - DATABASE_TYPE=postgresql
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/node", "-e", "fetch('http://127.0.0.1:3000/api/heartbeat').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    labels:
+      com.ddev.site-name: ${DDEV_SITENAME}
+      com.ddev.approot: ${DDEV_APPROOT}
+    x-ddev:
+      describe-url-port: |
+        UI: https://${DDEV_HOSTNAME}:${UMAMI_HTTPS_PORT:-3002}
+      describe-info: |
+        Internal URL: http://umami:3000
+        Database (Postgres): umami-db:5432
+
+volumes:
+  umami-postgres:
